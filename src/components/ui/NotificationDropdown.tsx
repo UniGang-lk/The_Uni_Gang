@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../../api';
 import { useNavigate } from 'react-router-dom';
 import { getSocket } from '../../services/realtime';
+import { openGlobalChat, parseNotificationToChatTarget } from '../chat/GlobalFloatingChat';
 import toast from 'react-hot-toast';
 
 const getNotificationIcon = (type: string) => {
@@ -80,7 +81,12 @@ export const NotificationDropdown = () => {
           <div
             onClick={() => {
               toast.dismiss(t.id);
-              if (notif.link) navigate(notif.link);
+              const chatTarget = parseNotificationToChatTarget(notif);
+              if (chatTarget) {
+                openGlobalChat(chatTarget);
+              } else if (notif.link) {
+                navigate(notif.link);
+              }
             }}
             className={`${
               t.visible ? 'animate-enter' : 'animate-leave'
@@ -163,6 +169,14 @@ export const NotificationDropdown = () => {
       }
     }
     setIsOpen(false);
+    
+    // Check if this notification is for a chat inquiry -> open FB-style floating bottom card!
+    const chatTarget = parseNotificationToChatTarget(notification);
+    if (chatTarget) {
+      openGlobalChat(chatTarget);
+      return;
+    }
+
     if (notification.link) {
       navigate(notification.link);
     }

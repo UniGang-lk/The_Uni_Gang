@@ -19,6 +19,57 @@ export const openGlobalChat = (target: GlobalChatTarget) => {
   window.dispatchEvent(new CustomEvent('open-global-chat', { detail: target }));
 };
 
+// Helper function to extract chat target from notification link or properties
+export const parseNotificationToChatTarget = (notif: any): GlobalChatTarget | null => {
+  if (!notif) return null;
+
+  // Extract from direct properties if available
+  const explicitChatId = notif.chatId || notif.chat_id || notif.ChatID;
+  if (explicitChatId && notif.type) {
+    const rawType = String(notif.type).toLowerCase();
+    const type = rawType.includes('annex') ? 'annex' : rawType.includes('event') ? 'event' : 'marketplace';
+    const partnerName = notif.partnerName || notif.title?.replace(/^.*from\s+/i, '').replace(/^[^\w]+/, '').trim() || 'User';
+    return {
+      chatId: String(explicitChatId),
+      type,
+      partnerName,
+      partnerAvatar: notif.partnerAvatar || notif.sender?.profile_pic || `https://api.dicebear.com/7.x/avataaars/svg?seed=${partnerName}`,
+      subtitle: notif.subtitle || notif.message || 'New Message'
+    };
+  }
+
+  // Extract from notif.link if present
+  if (notif?.link && typeof notif.link === 'string') {
+    const [path, queryString] = notif.link.split('?');
+    const urlParams = new URLSearchParams(queryString || '');
+    const chatId = urlParams.get('chatId') || urlParams.get('chat');
+    const tab = urlParams.get('tab');
+
+    let type: 'annex' | 'marketplace' | 'event' | null = null;
+    const lowerType = String(notif.type || '').toLowerCase();
+    if (lowerType === 'annex' || tab === 'annex_inbox' || path.includes('/annex')) {
+      type = 'annex';
+    } else if (lowerType === 'marketplace' || tab === 'marketplace_inbox' || path.includes('/market')) {
+      type = 'marketplace';
+    } else if (lowerType === 'event' || tab === 'events_inbox' || path.includes('/events')) {
+      type = 'event';
+    }
+
+    if (chatId && type) {
+      const partnerName = notif.title?.replace(/^.*from\s+/i, '').replace(/^[^\w]+/, '').trim() || 'User';
+      return {
+        chatId: String(chatId),
+        type,
+        partnerName,
+        partnerAvatar: notif.sender?.profile_pic || `https://api.dicebear.com/7.x/avataaars/svg?seed=${partnerName}`,
+        subtitle: type === 'annex' ? 'About: Accommodation' : type === 'event' ? 'About: Campus Event' : 'About: Marketplace Item'
+      };
+    }
+  }
+
+  return null;
+};
+
 const GlobalFloatingChat: React.FC = () => {
   const [activeChat, setActiveChat] = useState<GlobalChatTarget | null>(null);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -224,28 +275,16 @@ const GlobalFloatingChat: React.FC = () => {
 
     // Also support fallback from new_notification if it's a chat inquiry
     const onNewNotification = (notif: any) => {
-      if (notif?.link && typeof notif.link === 'string') {
-        const [path, queryString] = notif.link.split('?');
-        const urlParams = new URLSearchParams(queryString || '');
-        const chatId = urlParams.get('chatId') || urlParams.get('chat');
-        const tab = urlParams.get('tab');
-
-        let type: 'annex' | 'marketplace' | 'event' | null = null;
-        if (notif.type === 'Annex' || tab === 'annex_inbox' || path.includes('/annex')) {
-          type = 'annex';
-        } else if (notif.type === 'Marketplace' || tab === 'marketplace_inbox' || path.includes('/market')) {
-          type = 'marketplace';
-        } else if (notif.type === 'Event' || tab === 'events_inbox' || path.includes('/events')) {
-          type = 'event';
-        }
-
-        if (chatId && type) {
-          triggerAutoPopup(type, String(chatId), {
-            id: notif.id || Date.now(),
-            message: notif.message,
-            sender: { name: notif.title?.replace(/^.*from\s+/i, '').replace(/^[^\w]+/, '').trim() || 'User' }
-          });
-        }
+      const parsed = parseNotificationToChatTarget(notif);
+      if (parsed) {
+        triggerAutoPopup(parsed.type, parsed.chatId, {
+          id: notif.id || Date.now(),
+          message: notif.message,
+          sender: { 
+            name: parsed.partnerName,
+            profile_pic: parsed.partnerAvatar
+          }
+        });
       }
     };
 
