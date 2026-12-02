@@ -310,7 +310,7 @@ const EventDetailPage: React.FC = () => {
   };
 
   const imageUrl = event?.image
-    ? (event.image.startsWith('http') ? event.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${event.image}`)
+    ? ((event.image.startsWith('http') || event.image.startsWith('data:')) ? event.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${event.image}`)
     : 'https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=800';
 
   return (
@@ -750,7 +750,7 @@ const EventDetailPage: React.FC = () => {
                   >
                     <div className="relative h-44 rounded-2xl overflow-hidden mb-3 bg-slate-950">
                       <img 
-                        src={rel.image ? (rel.image.startsWith('http') ? rel.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${rel.image}`) : 'https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=600'} 
+                        src={rel.image ? ((rel.image.startsWith('http') || rel.image.startsWith('data:')) ? rel.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${rel.image}`) : 'https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=600'} 
                         alt={rel.title}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
                       />

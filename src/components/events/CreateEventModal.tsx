@@ -19,6 +19,7 @@ import { api } from '../../api';
 import AuthCard from '../auth/AuthCard';
 import toast from 'react-hot-toast';
 import { celebrate } from '../../utils/celebrate';
+import { SubmissionSuccessModal } from '../ui/SubmissionSuccessModal';
 
 interface CreateEventModalProps {
   isOpen: boolean;
@@ -43,7 +44,46 @@ const CreateEventModal: React.FC<CreateEventModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [showAuthGate, setShowAuthGate] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const compressImage = (file: File): Promise<string> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      const objectUrl = URL.createObjectURL(file);
+      img.src = objectUrl;
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        const MAX_WIDTH = 1200;
+        if (width > MAX_WIDTH) {
+          height = Math.round((height * MAX_WIDTH) / width);
+          width = MAX_WIDTH;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          const reader = new FileReader();
+          reader.onload = (ev) => resolve((ev.target?.result as string) || '');
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        const reader = new FileReader();
+        reader.onload = (ev) => resolve((ev.target?.result as string) || '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      };
+    });
+  };
 
   // Close modal on ESC key
   useEffect(() => {
@@ -129,13 +169,8 @@ const CreateEventModal: React.FC<CreateEventModalProps> = ({
       setIsSubmitting(true);
       try {
         let base64Image = previewImage;
-        if (flyerFile && !base64Image) {
-          base64Image = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result as string);
-            reader.onerror = (error) => reject(error);
-            reader.readAsDataURL(flyerFile);
-          });
+        if (flyerFile) {
+          base64Image = await compressImage(flyerFile);
         }
 
         const pendingData = {
@@ -182,16 +217,22 @@ const CreateEventModal: React.FC<CreateEventModalProps> = ({
       if (extra) submitData.append('extra', extra);
       submitData.append('description', description);
       if (flyerFile) {
+        const compressedBase64 = await compressImage(flyerFile);
+        if (compressedBase64) {
+          submitData.append('base64Image', compressedBase64);
+        }
         submitData.append('image', flyerFile);
+      } else if (previewImage && previewImage.startsWith('data:image/')) {
+        submitData.append('base64Image', previewImage);
       }
 
       await api.submitEvent(submitData, token);
 
       celebrate();
-      toast.success('Event submitted successfully for review!');
       form.reset();
       setPreviewImage(null);
       onClose();
+      setShowSuccessModal(true);
       onSuccess?.();
     } catch (error: any) {
       console.error(error);
@@ -226,9 +267,12 @@ const CreateEventModal: React.FC<CreateEventModalProps> = ({
       submitData.append('description', pendingData.description);
 
       if (pendingData.base64Image) {
+        if (typeof pendingData.base64Image === 'string' && pendingData.base64Image.startsWith('data:image/')) {
+          submitData.append('base64Image', pendingData.base64Image);
+        }
         const res = await fetch(pendingData.base64Image);
         const blob = await res.blob();
-        const file = new File([blob], 'event_flyer.png', { type: blob.type });
+        const file = new File([blob], 'event_flyer.jpg', { type: blob.type || 'image/jpeg' });
         submitData.append('image', file);
       }
 
@@ -236,9 +280,9 @@ const CreateEventModal: React.FC<CreateEventModalProps> = ({
 
       localStorage.removeItem('pending_event_submission');
       celebrate();
-      toast.success('Event submitted successfully for review!');
       setPreviewImage(null);
       onClose();
+      setShowSuccessModal(true);
       onSuccess?.();
     } catch (error: any) {
       console.error(error);
@@ -249,6 +293,7 @@ const CreateEventModal: React.FC<CreateEventModalProps> = ({
   };
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto p-4 sm:p-6 py-10">
@@ -560,6 +605,17 @@ const CreateEventModal: React.FC<CreateEventModalProps> = ({
         </div>
       )}
     </AnimatePresence>
+
+    <SubmissionSuccessModal
+      isOpen={showSuccessModal}
+      onClose={() => setShowSuccessModal(false)}
+      isPendingApproval={true}
+      durationSeconds={5}
+      title="ඔබගේ Event එක සාර්ථකව ඉදිරිපත් කරන ලදී! 🎉"
+      subtitle="Event Submitted • Under Admin Review"
+      description="ඔබගේ Campus Event එක සාර්ථකව අප වෙත ලැබුණා! අපගේ Admin කණ්ඩායම විසින් එය පරීක්ෂා කර අනුමත කළ විගස, එය The Uni Gang හි සියලුම සිසුන්ට සජීවීව දිස්වනු ඇත."
+    />
+    </>
   );
 };
 

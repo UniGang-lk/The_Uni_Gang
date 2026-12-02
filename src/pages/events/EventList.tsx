@@ -123,7 +123,7 @@ const EventList: React.FC = () => {
     const displayEvents = paginatedEvents;
     const featuredEvent = events[0] || null;
     const featuredImageUrl = featuredEvent?.image
-        ? (featuredEvent.image.startsWith('http') ? featuredEvent.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${featuredEvent.image}`)
+        ? ((featuredEvent.image.startsWith('http') || featuredEvent.image.startsWith('data:')) ? featuredEvent.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${featuredEvent.image}`)
         : "https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=1200";
 
     const handleStartChat = async (e: React.MouseEvent, eventId: string) => {
@@ -396,7 +396,7 @@ const EventList: React.FC = () => {
                                 >
                                     {displayEvents.map((event, index) => {
                                         const imageUrl = event.image
-                                            ? (event.image.startsWith('http') ? event.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${event.image}`)
+                                            ? ((event.image.startsWith('http') || event.image.startsWith('data:')) ? event.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${event.image}`)
                                             : 'https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=800';
 
                                         const eventDate = new Date(event.date);

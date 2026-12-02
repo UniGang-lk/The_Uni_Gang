@@ -2389,7 +2389,7 @@ const Profile = () => {
                               {/* Event Flyer Banner */}
                               <div className="relative h-48 rounded-3xl overflow-hidden border border-slate-200/30 dark:border-white/10 bg-slate-900">
                                 <img
-                                  src={selectedEvent.image ? (selectedEvent.image.startsWith('http') ? selectedEvent.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${selectedEvent.image}`) : 'https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=800'}
+                                  src={selectedEvent.image ? ((selectedEvent.image.startsWith('http') || selectedEvent.image.startsWith('data:')) ? selectedEvent.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${selectedEvent.image}`) : 'https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=800'}
                                   alt={selectedEvent.title}
                                   className="w-full h-full object-cover"
                                 />
