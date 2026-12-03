@@ -49,6 +49,10 @@ const EventList: React.FC = () => {
     const [, setIsScrolled] = useState(false);
     const [loading, setLoading] = useState(true);
     const [events, setEvents] = useState<any[]>([]);
+    const [communityStats, setCommunityStats] = useState<{
+        totalStudents: number;
+        recentAvatars: { name: string; profilePic: string }[];
+    }>({ totalStudents: 0, recentAvatars: [] });
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState(searchParams.get('q') || '');
     const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || 'All');
@@ -65,8 +69,17 @@ const EventList: React.FC = () => {
     const loadEvents = async (silent = false) => {
         try {
             if (!silent) setLoading(true);
-            const data = await api.getApprovedEvents();
+            const [data, statsData] = await Promise.all([
+                api.getApprovedEvents(),
+                api.getPublicStats()
+            ]);
             setEvents(Array.isArray(data) ? data : []);
+            if (statsData) {
+                setCommunityStats({
+                    totalStudents: Number(statsData.totalStudents) || 0,
+                    recentAvatars: Array.isArray(statsData.recentAvatars) ? statsData.recentAvatars : []
+                });
+            }
         } catch (err) {
             console.error("Failed to load approved events:", err);
         } finally {
@@ -121,10 +134,28 @@ const EventList: React.FC = () => {
     const paginatedEvents = filteredEvents.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
     const displayEvents = paginatedEvents;
-    const featuredEvent = events[0] || null;
+    const featuredEvent = events.length > 0
+        ? [...events].sort((a, b) => {
+            const timeA = new Date(a.createdAt || a.created_at || 0).getTime();
+            const timeB = new Date(b.createdAt || b.created_at || 0).getTime();
+            return timeB - timeA;
+        })[0]
+        : null;
     const featuredImageUrl = featuredEvent?.image
         ? ((featuredEvent.image.startsWith('http') || featuredEvent.image.startsWith('data:')) ? featuredEvent.image : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${featuredEvent.image}`)
         : "https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=1200";
+
+    const communityAvatars = communityStats.recentAvatars.length > 0
+        ? communityStats.recentAvatars.slice(0, 4)
+        : [
+            { name: 'Student 1', profilePic: 'https://api.dicebear.com/7.x/avataaars/svg?seed=UniStudent1' },
+            { name: 'Student 2', profilePic: 'https://api.dicebear.com/7.x/avataaars/svg?seed=UniStudent2' },
+            { name: 'Student 3', profilePic: 'https://api.dicebear.com/7.x/avataaars/svg?seed=UniStudent3' },
+            { name: 'Student 4', profilePic: 'https://api.dicebear.com/7.x/avataaars/svg?seed=UniStudent4' },
+        ];
+    const formattedStudentBadge = communityStats.totalStudents >= 1000
+        ? `+${(communityStats.totalStudents / 1000).toFixed(1).replace(/\.0$/, '')}K`
+        : `${communityStats.totalStudents}`;
 
     const handleStartChat = async (e: React.MouseEvent, eventId: string) => {
         e.stopPropagation();
@@ -202,20 +233,25 @@ const EventList: React.FC = () => {
                                     <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-6">
                                         <div className="flex items-center gap-3">
                                             <div className="flex -space-x-3">
-                                                {[1, 2, 3, 4].map(i => (
+                                                {communityAvatars.map((u, idx) => (
                                                     <img
-                                                        key={i}
-                                                        src={`https://i.pravatar.cc/100?u=${i + 15}`}
-                                                        className="w-10 h-10 rounded-full border-2 border-white dark:border-slate-900 object-cover shadow-sm"
-                                                        alt="student"
+                                                        key={idx}
+                                                        src={u.profilePic}
+                                                        onError={(e) => {
+                                                            (e.currentTarget as HTMLImageElement).src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(u.name || `Student${idx}`)}`;
+                                                        }}
+                                                        className="w-10 h-10 rounded-full border-2 border-white dark:border-slate-900 object-cover shadow-sm bg-slate-100 dark:bg-slate-800"
+                                                        alt={u.name || 'student'}
                                                     />
                                                 ))}
                                                 <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center border-2 border-white dark:border-slate-900 text-white text-[11px] font-black shadow-sm">
-                                                    +3K
+                                                    {formattedStudentBadge}
                                                 </div>
                                             </div>
                                             <div className="flex flex-col text-left">
-                                                <span className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-tight">3,000+ Students</span>
+                                                <span className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-tight">
+                                                    {communityStats.totalStudents.toLocaleString()} {communityStats.totalStudents === 1 ? 'Student' : 'Students'}
+                                                </span>
                                                 <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">Active Campus Community</span>
                                             </div>
                                         </div>
@@ -224,7 +260,7 @@ const EventList: React.FC = () => {
 
                                         <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
                                             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                                            <span>{displayEvents.length} Active University Events Live</span>
+                                            <span>{events.length} Active University Events Live</span>
                                         </div>
                                     </div>
                                 </motion.div>

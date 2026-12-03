@@ -747,6 +747,7 @@ export const api = {
     avgCtr: string;
     approvedAnnexes: number;
     totalEvents: number;
+    recentAvatars?: { name: string; profilePic: string }[];
   }> => {
     try {
       const response = await fetch(`${BASE_URL}/api/stats/public`);
@@ -754,13 +755,14 @@ export const api = {
       return await response.json();
     } catch {
       return {
-        totalStudents: 150,
+        totalStudents: 0,
         estimatedReach: 2850,
         totalImpressions: 48500,
         activeCampuses: 52,
         avgCtr: '3.8%',
-        approvedAnnexes: 42,
-        totalEvents: 18,
+        approvedAnnexes: 0,
+        totalEvents: 0,
+        recentAvatars: [],
       };
     }
   },
