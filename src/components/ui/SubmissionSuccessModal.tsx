@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LuCheck, LuClock, LuSparkles, LuX } from 'react-icons/lu';
 
@@ -26,6 +27,8 @@ export const SubmissionSuccessModal: React.FC<SubmissionSuccessModalProps> = ({
   onPrimaryAction,
 }) => {
   const [secondsLeft, setSecondsLeft] = useState(durationSeconds);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) {
@@ -38,7 +41,7 @@ export const SubmissionSuccessModal: React.FC<SubmissionSuccessModalProps> = ({
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          setTimeout(() => onClose(), 0);
+          setTimeout(() => onCloseRef.current(), 0);
           return 0;
         }
         return prev - 1;
@@ -46,7 +49,7 @@ export const SubmissionSuccessModal: React.FC<SubmissionSuccessModalProps> = ({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isOpen, durationSeconds, onClose]);
+  }, [isOpen, durationSeconds]);
 
   if (!isOpen) return null;
 
@@ -64,9 +67,9 @@ export const SubmissionSuccessModal: React.FC<SubmissionSuccessModalProps> = ({
 
   const progressPercent = Math.max(0, Math.min(100, (secondsLeft / durationSeconds) * 100));
 
-  return (
+  return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
         {/* Backdrop with luxury blur */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -173,7 +176,8 @@ export const SubmissionSuccessModal: React.FC<SubmissionSuccessModalProps> = ({
           </div>
         </motion.div>
       </div>
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
 

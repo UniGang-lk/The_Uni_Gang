@@ -376,11 +376,10 @@ const EventList: React.FC = () => {
                                         <button
                                             key={cat}
                                             onClick={() => setSelectedCategory(cat)}
-                                            className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer border ${
-                                                selectedCategory === cat
+                                            className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer border ${selectedCategory === cat
                                                     ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-500/25'
                                                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:border-blue-400/50 hover:bg-slate-50 dark:hover:bg-slate-800'
-                                            }`}
+                                                }`}
                                         >
                                             {cat}
                                         </button>
@@ -413,7 +412,7 @@ const EventList: React.FC = () => {
                                                     transition={{ duration: 0.4, delay: index * 0.05 }}
                                                 >
                                                     <div className="h-full">
-                                                        <div 
+                                                        <div
                                                             onClick={() => navigate(`/events/${event.id}`)}
                                                             className="group h-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 rounded-3xl p-5 shadow-lg hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 flex flex-col relative overflow-hidden cursor-pointer"
                                                         >
@@ -554,11 +553,10 @@ const EventList: React.FC = () => {
                                                     setCurrentPage(page);
                                                     window.scrollTo({ top: 400, behavior: 'smooth' });
                                                 }}
-                                                className={`min-w-[2.25rem] h-9 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                                                    currentPage === page
+                                                className={`min-w-[2.25rem] h-9 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer border ${currentPage === page
                                                         ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-500/25'
                                                         : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:border-blue-400/50'
-                                                }`}
+                                                    }`}
                                             >
                                                 {page}
                                             </button>
@@ -605,16 +603,16 @@ const EventList: React.FC = () => {
                             )}
 
                         </section>
-
-                        {/* Create Campus Event Modal */}
-                        <CreateEventModal
-                            isOpen={isCreateModalOpen}
-                            onClose={() => setIsCreateModalOpen(false)}
-                            onSuccess={loadEvents}
-                        />
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            {/* Create Campus Event Modal (kept outside loading gate so 5s review modal is never unmounted on refresh) */}
+            <CreateEventModal
+                isOpen={isCreateModalOpen}
+                onClose={() => setIsCreateModalOpen(false)}
+                onSuccess={() => loadEvents(true)}
+            />
         </div>
     );
 };
