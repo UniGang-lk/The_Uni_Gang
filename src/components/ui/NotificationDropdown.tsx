@@ -4,8 +4,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../../api';
 import { useNavigate } from 'react-router-dom';
 import { getSocket } from '../../services/realtime';
-import { openGlobalChat, parseNotificationToChatTarget } from '../chat/GlobalFloatingChat';
+import { openGlobalChat, resolveChatTargetFromNotification } from '../chat/GlobalFloatingChat';
+import { playNotificationSound } from '../../utils/sound';
 import toast from 'react-hot-toast';
+
+// Shared module-level tracker so desktop + mobile NotificationDropdown instances never duplicate auto-popups
+let hasInitializedNotifBaseline = false;
+const seenNotifIds = new Set<string>();
 
 const getNotificationIcon = (type: string) => {
   switch (type) {
@@ -60,7 +65,28 @@ export const NotificationDropdown = () => {
       const token = localStorage.getItem('userToken');
       if (token) {
         const data = await api.getMyNotifications(token);
-        setNotifications(data);
+        const list = Array.isArray(data) ? data : [];
+        setNotifications(list);
+
+        if (!hasInitializedNotifBaseline) {
+          list.forEach((n: any) => {
+            if (n?.id) seenNotifIds.add(String(n.id));
+          });
+          hasInitializedNotifBaseline = true;
+        } else {
+          // Detect brand-new unread notifications arriving (works even on stateless AWS Lambda without persistent WebSockets!)
+          const newlyArrived = list.filter(
+            (n: any) => n?.id && !seenNotifIds.has(String(n.id)) && (n.isRead === false || n.is_read === false)
+          );
+          for (const notif of newlyArrived) {
+            seenNotifIds.add(String(notif.id));
+            const chatTarget = await resolveChatTargetFromNotification(notif);
+            if (chatTarget) {
+              playNotificationSound();
+              openGlobalChat(chatTarget);
+            }
+          }
+        }
       }
     } catch (error) {
       console.error('Failed to fetch notifications:', error);
@@ -69,19 +95,20 @@ export const NotificationDropdown = () => {
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 30000); // Polled every 30s for better responsiveness
+    const interval = setInterval(fetchNotifications, 6000); // Fast 6s sync so chat cards auto-popup reliably even on serverless Lambda
 
     // ⚡ Real-Time Instant Notification Trigger via Socket
     const socket = getSocket();
     const handleNewNotification = (notif: any) => {
       if (notif) {
+        if (notif.id) seenNotifIds.add(String(notif.id));
         setNotifications(prev => [notif, ...prev.filter(n => n.id !== notif.id)]);
         // Display instant popup alert to the user
         toast.custom((t) => (
           <div
-            onClick={() => {
+            onClick={async () => {
               toast.dismiss(t.id);
-              const chatTarget = parseNotificationToChatTarget(notif);
+              const chatTarget = await resolveChatTargetFromNotification(notif);
               if (chatTarget) {
                 openGlobalChat(chatTarget);
               } else if (notif.link) {
@@ -171,7 +198,7 @@ export const NotificationDropdown = () => {
     setIsOpen(false);
     
     // Check if this notification is for a chat inquiry -> open FB-style floating bottom card!
-    const chatTarget = parseNotificationToChatTarget(notification);
+    const chatTarget = await resolveChatTargetFromNotification(notification);
     if (chatTarget) {
       openGlobalChat(chatTarget);
       return;

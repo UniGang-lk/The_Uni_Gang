@@ -70,6 +70,48 @@ export const parseNotificationToChatTarget = (notif: any): GlobalChatTarget | nu
   return null;
 };
 
+// Async resolver that also handles legacy Event message notifications whose link had no ?chatId=... query param
+export const resolveChatTargetFromNotification = async (notif: any): Promise<GlobalChatTarget | null> => {
+  const direct = parseNotificationToChatTarget(notif);
+  if (direct) return direct;
+
+  if (!notif || typeof notif.link !== 'string') return null;
+
+  const lowerType = String(notif.type || '').toLowerCase();
+  const lowerTitle = String(notif.title || '').toLowerCase();
+  const lowerMsg = String(notif.message || '').toLowerCase();
+  const isEventMessageNotif =
+    lowerType === 'event' &&
+    (lowerTitle.includes('message') || lowerMsg.includes('sent you a message'));
+
+  if (isEventMessageNotif) {
+    const match = notif.link.match(/\/events\/([^/?#]+)/);
+    const eventId = match ? match[1] : null;
+    try {
+      const chats = await api.getEventChats();
+      if (Array.isArray(chats) && chats.length > 0) {
+        const found = (eventId ? chats.find((c: any) => String(c.event_id || c.eventId) === String(eventId)) : null) || chats[0];
+        if (found?.id) {
+          const myUserId = localStorage.getItem('userId');
+          const otherUser = String(found.buyer_id) === String(myUserId) ? found.host : found.buyer;
+          const partnerName = otherUser?.name || notif.title?.replace(/^.*from\s+/i, '').replace(/^[^\w]+/, '').trim() || 'Student';
+          return {
+            chatId: String(found.id),
+            type: 'event',
+            partnerName,
+            partnerAvatar: otherUser?.profile_pic || `https://api.dicebear.com/7.x/avataaars/svg?seed=${partnerName}`,
+            subtitle: found.event?.title ? `About: ${found.event.title}` : 'About: Campus Event'
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('Could not resolve legacy event chat from notification:', err);
+    }
+  }
+
+  return null;
+};
+
 const GlobalFloatingChat: React.FC = () => {
   const [activeChat, setActiveChat] = useState<GlobalChatTarget | null>(null);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -101,27 +143,40 @@ const GlobalFloatingChat: React.FC = () => {
     }
 
     let isMounted = true;
-    const fetchHistory = async () => {
+    const fetchHistory = async (silent = false) => {
       try {
-        setLoading(true);
+        if (!silent) setLoading(true);
+        let msgs: any[] = [];
         if (activeChat.type === 'annex') {
-          const msgs = await api.getAnnexMessages(activeChat.chatId);
-          if (isMounted) setMessages(msgs);
+          msgs = await api.getAnnexMessages(activeChat.chatId);
         } else if (activeChat.type === 'marketplace') {
-          const msgs = await api.getMarketplaceMessages(activeChat.chatId);
-          if (isMounted) setMessages(msgs);
+          msgs = await api.getMarketplaceMessages(activeChat.chatId);
         } else if (activeChat.type === 'event') {
-          const msgs: any = await api.getEventMessages(activeChat.chatId);
-          if (isMounted) setMessages(Array.isArray(msgs) ? msgs : (msgs?.messages || []));
+          const res: any = await api.getEventMessages(activeChat.chatId);
+          msgs = Array.isArray(res) ? res : (res?.messages || []);
+        }
+        if (isMounted && Array.isArray(msgs)) {
+          setMessages(prev => {
+            if (!silent) return msgs;
+            if (msgs.length === prev.length && msgs[msgs.length - 1]?.id === prev[prev.length - 1]?.id) {
+              return prev;
+            }
+            if (isMinimizedRef.current && msgs.length > prev.length) {
+              setUnreadCount(c => c + (msgs.length - prev.length));
+            }
+            return msgs;
+          });
         }
       } catch (err) {
-        console.warn('Failed to load chat history for global chat:', err);
+        if (!silent) console.warn('Failed to load chat history for global chat:', err);
       } finally {
-        if (isMounted) setLoading(false);
+        if (isMounted && !silent) setLoading(false);
       }
     };
 
-    fetchHistory();
+    fetchHistory(false);
+    // Serverless-safe silent sync every 4s so incoming messages appear live even without sticky WebSockets
+    const pollInterval = setInterval(() => fetchHistory(true), 4000);
 
     const socket = getSocket();
     socket.emit('join_chat', activeChat.chatId);
@@ -143,6 +198,7 @@ const GlobalFloatingChat: React.FC = () => {
 
     return () => {
       isMounted = false;
+      clearInterval(pollInterval);
       socket.emit('leave_chat', activeChat.chatId);
       socket.off('receive_message', handleReceiveMsg);
     };
@@ -274,8 +330,8 @@ const GlobalFloatingChat: React.FC = () => {
     };
 
     // Also support fallback from new_notification if it's a chat inquiry
-    const onNewNotification = (notif: any) => {
-      const parsed = parseNotificationToChatTarget(notif);
+    const onNewNotification = async (notif: any) => {
+      const parsed = await resolveChatTargetFromNotification(notif);
       if (parsed) {
         triggerAutoPopup(parsed.type, parsed.chatId, {
           id: notif.id || Date.now(),
