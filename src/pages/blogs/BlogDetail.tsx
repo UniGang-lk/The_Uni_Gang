@@ -132,6 +132,7 @@ const BlogDetail: React.FC = () => {
   // Follow state
   const [isFollowing, setIsFollowing] = useState(false);
   const [togglingFollow, setTogglingFollow] = useState(false);
+  const [followersCount, setFollowersCount] = useState<number | null>(null);
 
   // In-situ Auth modal state
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -148,18 +149,35 @@ const BlogDetail: React.FC = () => {
         if (data) {
           setBlog(data);
 
-          // Check if current user is following author
+          // Check if current user is following author & load follower count
           const token = localStorage.getItem('userToken');
           if (token && data.author?.id) {
-            const email = getLoggedInUserEmail();
-            if (email) {
-              try {
-                const network = await api.getUserNetwork(data.author.id, token);
-                const amIFollowing = network?.followers?.some((f: any) => f.email === email || f.id === localStorage.getItem('userId'));
-                setIsFollowing(Boolean(amIFollowing));
-              } catch {
-                /* ignore follow check failure */
+            const email = getLoggedInUserEmail()?.toLowerCase() || '';
+            const storedUserId = localStorage.getItem('userId') || '';
+            let decodedUid = '';
+            try {
+              const parts = token.split('.');
+              if (parts.length === 3) {
+                const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+                decodedUid = payload.user_id || payload.sub || payload.uid || '';
               }
+            } catch {
+              /* ignore non-JWT tokens */
+            }
+            try {
+              const network = await api.getUserNetwork(data.author.id, token);
+              if (typeof network?.followersCount === 'number') {
+                setFollowersCount(network.followersCount);
+              }
+              const followersList = Array.isArray(network?.followers) ? network.followers : [];
+              const amIFollowing = followersList.some((f: any) =>
+                (email && f.email && String(f.email).toLowerCase() === email) ||
+                (storedUserId && f.id === storedUserId) ||
+                (decodedUid && (f.id === decodedUid || f.firebaseUid === decodedUid))
+              );
+              setIsFollowing(Boolean(amIFollowing));
+            } catch {
+              /* ignore follow check failure */
             }
           }
 
@@ -383,7 +401,9 @@ const BlogDetail: React.FC = () => {
     if (!blog || !blog.author?.id) return;
     const token = localStorage.getItem('userToken');
     if (!token) {
-      toast.error('Please login to follow authors.', {
+      setIsAuthModalOpen(true);
+      toast('Sign in to follow this author.', {
+        icon: '🔐',
         style: { borderRadius: '16px', background: '#1e293b', color: '#fff' }
       });
       return;
@@ -400,6 +420,14 @@ const BlogDetail: React.FC = () => {
     try {
       const result = await api.toggleFollow(blog.author.id, token);
       setIsFollowing(result.isFollowing);
+      if (typeof result.followersCount === 'number') {
+        setFollowersCount(result.followersCount);
+      } else {
+        setFollowersCount((prev) => {
+          const current = prev ?? 0;
+          return result.isFollowing ? current + 1 : Math.max(0, current - 1);
+        });
+      }
       if (result.isFollowing) {
         toast.success(`You are now following ${blog.author.name}!`, {
           style: { borderRadius: '16px', background: '#1e293b', color: '#fff' }
@@ -704,7 +732,14 @@ const BlogDetail: React.FC = () => {
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-1">
                         <div>
                           <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Written By</p>
-                          <h4 className="text-base font-bold text-slate-900 dark:text-white">{blog.author?.name}</h4>
+                          <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                            <h4 className="text-base font-bold text-slate-900 dark:text-white">{blog.author?.name}</h4>
+                            {followersCount !== null && followersCount > 0 && (
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                {followersCount} {followersCount === 1 ? 'follower' : 'followers'}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         {blog.author?.id && (
                           (isAuthor || isAdmin) ? (
@@ -739,7 +774,7 @@ const BlogDetail: React.FC = () => {
                             <button
                               onClick={handleFollow}
                               disabled={togglingFollow}
-                              className={`text-xs font-bold px-4 py-1.5 rounded-full transition-all w-fit mx-auto sm:mx-0 ${isFollowing
+                              className={`text-xs font-bold px-4 py-1.5 rounded-full transition-all w-fit mx-auto sm:mx-0 cursor-pointer ${isFollowing
                                 ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/30'
                                 : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm shadow-blue-500/20'
                                 }`}
