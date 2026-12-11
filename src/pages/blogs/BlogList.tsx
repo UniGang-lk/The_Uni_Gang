@@ -102,6 +102,10 @@ const BlogList: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [blogs, setBlogs] = useState<Blog[]>([]);
   const [contributors, setContributors] = useState<Contributor[]>([]);
+  const [communityStats, setCommunityStats] = useState<{
+    totalStudents: number;
+    recentAvatars: { name: string; profilePic: string }[];
+  }>({ totalStudents: 0, recentAvatars: [] });
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<BlogCategory | 'All'>(
     (searchParams.get('category') as BlogCategory) || 'All'
@@ -122,12 +126,19 @@ const BlogList: React.FC = () => {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [blogsData, contributorsData] = await Promise.all([
+        const [blogsData, contributorsData, statsData] = await Promise.all([
           api.getBlogs(),
-          api.getContributors().catch(() => [])
+          api.getContributors().catch(() => []),
+          api.getPublicStats().catch(() => null)
         ]);
         setBlogs(blogsData);
         setContributors(contributorsData);
+        if (statsData) {
+          setCommunityStats({
+            totalStudents: Number(statsData.totalStudents) || 0,
+            recentAvatars: Array.isArray(statsData.recentAvatars) ? statsData.recentAvatars : []
+          });
+        }
       } catch (error) {
         console.error('Error fetching blogs:', error);
       } finally {
@@ -229,6 +240,18 @@ const BlogList: React.FC = () => {
 
   const featuredBlog = blogs.find((a) => a.isTrending) || blogs[0];
 
+  const communityAvatars = communityStats.recentAvatars.length > 0
+    ? communityStats.recentAvatars.slice(0, 4)
+    : [
+        { name: 'Writer 1', profilePic: 'https://api.dicebear.com/7.x/avataaars/svg?seed=CampusWriter1' },
+        { name: 'Writer 2', profilePic: 'https://api.dicebear.com/7.x/avataaars/svg?seed=CampusWriter2' },
+        { name: 'Writer 3', profilePic: 'https://api.dicebear.com/7.x/avataaars/svg?seed=CampusWriter3' },
+        { name: 'Writer 4', profilePic: 'https://api.dicebear.com/7.x/avataaars/svg?seed=CampusWriter4' },
+      ];
+  const formattedStudentBadge = communityStats.totalStudents >= 1000
+    ? `+${(communityStats.totalStudents / 1000).toFixed(1).replace(/\.0$/, '')}K`
+    : `${communityStats.totalStudents}`;
+
   // Scroll category bar horizontally
   const handleScrollCategories = (direction: 'left' | 'right') => {
     if (categoryScrollRef.current) {
@@ -299,24 +322,27 @@ const BlogList: React.FC = () => {
 
                   <div className="flex flex-wrap items-center gap-4 pt-2">
                     <div className="flex -space-x-3">
-                      {[1, 2, 3, 4].map((i) => (
+                      {communityAvatars.map((u, idx) => (
                         <img
-                          key={i}
-                          src={`https://i.pravatar.cc/100?u=${i + 25}`}
-                          className="w-11 h-11 rounded-full border-3 border-white dark:border-slate-900 object-cover shadow-sm"
-                          alt="avatar"
+                          key={idx}
+                          src={u.profilePic}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(u.name || `Writer${idx}`)}`;
+                          }}
+                          className="w-11 h-11 rounded-full border-3 border-white dark:border-slate-900 object-cover shadow-sm bg-slate-100 dark:bg-slate-800"
+                          alt={u.name || 'student'}
                         />
                       ))}
                       <div className="w-11 h-11 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center border-3 border-white dark:border-slate-900 text-white text-xs font-black shadow-sm">
-                        +5K
+                        {formattedStudentBadge}
                       </div>
                     </div>
                     <div className="flex flex-col justify-center">
                       <span className="text-sm font-black text-slate-900 dark:text-white tracking-tight leading-none">
-                        5,000+ Student Readers
+                        {communityStats.totalStudents.toLocaleString()} {communityStats.totalStudents === 1 ? 'Student' : 'Students'}
                       </span>
                       <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-1">
-                        Active writers across 15+ campuses
+                        {blogs.length} {blogs.length === 1 ? 'Story' : 'Stories'} live • Active Campus Community
                       </span>
                     </div>
                   </div>

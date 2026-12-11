@@ -48,6 +48,7 @@ import { toast } from 'react-hot-toast';
 import { api } from '../../api';
 import { BlogCategory } from '../../types/blog';
 import AuthCard from '../../components/auth/AuthCard';
+import { SubmissionSuccessModal } from '../../components/ui/SubmissionSuccessModal';
 
 // Curated category fallback images (synced with backend fallbacks)
 const CATEGORY_FALLBACK_IMAGES: Record<BlogCategory, string> = {
@@ -436,6 +437,46 @@ const SubmitBlog: React.FC = () => {
   const [userName, setUserName] = useState<string>(() => localStorage.getItem('userName') || 'Student Writer');
   const [userProfilePic, setUserProfilePic] = useState<string>(() => localStorage.getItem('userProfilePicture') || `https://api.dicebear.com/7.x/avataaars/svg?seed=StudentWriter`);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [wasEditSubmission, setWasEditSubmission] = useState(false);
+
+  const compressImage = (file: File): Promise<string> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      const objectUrl = URL.createObjectURL(file);
+      img.src = objectUrl;
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        const MAX_WIDTH = 1200;
+        if (width > MAX_WIDTH) {
+          height = Math.round((height * MAX_WIDTH) / width);
+          width = MAX_WIDTH;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          const reader = new FileReader();
+          reader.onload = (ev) => resolve((ev.target?.result as string) || '');
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        const reader = new FileReader();
+        reader.onload = (ev) => resolve((ev.target?.result as string) || '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      };
+    });
+  };
 
   useEffect(() => {
     const handleStorageChange = () => {
@@ -612,22 +653,19 @@ const SubmitBlog: React.FC = () => {
       data.append('content', content);
       data.append('tags', tags.join(', '));
       if (imageFile) {
+        const compressedBase64 = await compressImage(imageFile);
+        if (compressedBase64) {
+          data.append('base64Image', compressedBase64);
+        }
         data.append('image', imageFile);
       }
 
       if (editId) {
         await api.updateBlog(targetBlogId || editId, data, userToken);
-        toast.success('Story updated successfully! Submitted for editorial review.', {
-          duration: 5000,
-          style: {
-            borderRadius: '16px',
-            background: '#0f172a',
-            color: '#fff',
-            fontWeight: 600
-          }
-        });
+        setWasEditSubmission(true);
       } else {
         await api.createBlog(data, userToken);
+        setWasEditSubmission(false);
         // Trigger Celebration Fireworks
         try {
           confetti({
@@ -643,19 +681,9 @@ const SubmitBlog: React.FC = () => {
         localStorage.removeItem('blog_draft_v2');
         localStorage.removeItem('blog_draft');
         setDraftStatus('');
-
-        toast.success('Story submitted successfully! Our editors will review it shortly.', {
-          duration: 5000,
-          style: {
-            borderRadius: '16px',
-            background: '#0f172a',
-            color: '#fff',
-            fontWeight: 600
-          }
-        });
       }
 
-      navigate('/blogs');
+      setShowSuccessModal(true);
     } catch (err: any) {
       console.error(err);
       toast.error(err.message || 'Failed to submit blog post. Please check your connection.');
@@ -1426,6 +1454,29 @@ const SubmitBlog: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      <SubmissionSuccessModal
+        isOpen={showSuccessModal}
+        onClose={() => {
+          setShowSuccessModal(false);
+          navigate('/blogs');
+        }}
+        isPendingApproval={true}
+        durationSeconds={5}
+        title={
+          wasEditSubmission
+            ? 'ඔබගේ ලිපිය සාර්ථකව යාවත්කාලීන කරන ලදී! ✍️'
+            : 'ඔබගේ ලිපිය සාර්ථකව ඉදිරිපත් කරන ලදී! 🎉'
+        }
+        subtitle={
+          wasEditSubmission
+            ? 'Story Updated • Under Editorial Review'
+            : 'Story Submitted • Under Editorial Review'
+        }
+        description="ඔබගේ Campus Blog ලිපිය සාර්ථකව අප වෙත ලැබුණා! අපගේ Admin කණ්ඩායම විසින් එය පරීක්ෂා කර අනුමත කළ විගස, එය The Uni Gang හි සියලුම සිසුන්ට කියවීමට සජීවීව පළවනු ඇත."
+        primaryActionLabel="Explore Blogs (ලිපි බලන්න)"
+        onPrimaryAction={() => navigate('/blogs')}
+      />
     </div>
   );
 };

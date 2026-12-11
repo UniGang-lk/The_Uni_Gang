@@ -17,7 +17,8 @@ export const api = {
     });
     if (!response.ok) throw new Error('Failed to fetch blogs');
     const data = await response.json();
-    return data.map((blog: any) => {
+    const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+    return list.map((blog: any) => {
       const likesNum = typeof blog.likesCount === 'number'
         ? blog.likesCount
         : (Array.isArray(blog.likes) ? blog.likes.length : (typeof blog.likes === 'number' ? blog.likes : 0));
@@ -35,7 +36,7 @@ export const api = {
           avatar: blog.author?.profile_pic || `https://api.dicebear.com/7.x/avataaars/svg?seed=${blog.author?.name || 'Author'}`
         },
         featuredImage: blog.featuredImage
-          ? (blog.featuredImage.startsWith('http') ? blog.featuredImage : `${BASE_URL}${blog.featuredImage}`)
+          ? ((blog.featuredImage.startsWith('http') || blog.featuredImage.startsWith('data:')) ? blog.featuredImage : `${BASE_URL}${blog.featuredImage}`)
           : fallbackImage
       };
     });
@@ -74,7 +75,7 @@ export const api = {
         university: author.university || ''
       },
       featuredImage: blog.featuredImage
-        ? (blog.featuredImage.startsWith('http') ? blog.featuredImage : `${BASE_URL}${blog.featuredImage}`)
+        ? ((blog.featuredImage.startsWith('http') || blog.featuredImage.startsWith('data:')) ? blog.featuredImage : `${BASE_URL}${blog.featuredImage}`)
         : fallbackImage,
       comments: Array.isArray(blog.comments) ? blog.comments.map((comment: any) => ({
         ...comment,
@@ -95,14 +96,15 @@ export const api = {
     });
     if (!response.ok) throw new Error('Failed to fetch your blogs');
     const data = await response.json();
-    return data.map((blog: any) => ({
+    const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+    return list.map((blog: any) => ({
       ...blog,
       tags: blog.tags ? blog.tags.split(',').map((t: string) => t.trim()) : [],
       author: {
         ...blog.author,
         avatar: blog.author?.profile_pic || `https://api.dicebear.com/7.x/avataaars/svg?seed=${blog.author?.name || 'User'}`
       },
-      featuredImage: blog.featuredImage ? (blog.featuredImage.startsWith('http') ? blog.featuredImage : `${BASE_URL}${blog.featuredImage}`) : ''
+      featuredImage: blog.featuredImage ? ((blog.featuredImage.startsWith('http') || blog.featuredImage.startsWith('data:')) ? blog.featuredImage : `${BASE_URL}${blog.featuredImage}`) : ''
     }));
   },
 
