@@ -17,7 +17,7 @@ import { api } from '../../api';
 import AdBanner from '../../components/advertise/AdBanner';
 import AdNativeFeed from '../../components/advertise/AdNativeFeed';
 import PageBreadcrumb from '../../components/ui/PageBreadcrumb';
-import SEO from '../../components/SEO';
+import SEO, { DEFAULT_SEO_IMAGE, toCrawlableImageUrl } from '../../components/SEO';
 import { getFreshToken } from '../../utils/authToken';
 import { subscribeToMarketUpdates } from '../../services/realtime';
 import { openGlobalChat } from '../../components/chat/GlobalFloatingChat';
@@ -530,21 +530,46 @@ const MarketplaceHome: React.FC = () => {
           "@context": "https://schema.org",
           "@type": "ItemList",
           "name": "Uni Gang Campus Marketplace",
-          "itemListElement": items.slice(0, 10).map((item, idx) => ({
-            "@type": "ListItem",
-            "position": idx + 1,
-            "item": {
-              "@type": "Product",
-              "name": item.title,
-              "description": item.description,
-              "offers": {
-                "@type": "Offer",
-                "price": item.price,
-                "priceCurrency": "LKR",
-                "availability": "https://schema.org/InStock"
+          "itemListElement": items.slice(0, 10).map((item, idx) => {
+            const rawImages: string[] = Array.isArray(item.images)
+              ? item.images
+              : (item.image ? [item.image] : []);
+            const crawlableImages = rawImages
+              .filter((img) => typeof img === 'string' && img.trim() !== '' && !img.trim().startsWith('data:') && !img.trim().startsWith('blob:'))
+              .map((img) => toCrawlableImageUrl(img));
+            const productImages = crawlableImages.length > 0 ? crawlableImages : [DEFAULT_SEO_IMAGE];
+            const productUrl = `https://unigang.lk/market/${item.id}`;
+            const numericPrice = Number.isFinite(Number(item.price)) ? Number(item.price) : 0;
+            const conditionUrl =
+              item.type === 'OFFICIAL_PRODUCT' || String(item.condition || '').toLowerCase() === 'new'
+                ? 'https://schema.org/NewCondition'
+                : 'https://schema.org/UsedCondition';
+
+            return {
+              "@type": "ListItem",
+              "position": idx + 1,
+              "url": productUrl,
+              "item": {
+                "@type": "Product",
+                "name": item.title || "Campus Marketplace Listing",
+                "image": productImages,
+                "url": productUrl,
+                "description": item.description || `${item.title || 'Student listing'} on The Uni Gang Campus Marketplace.`,
+                "brand": {
+                  "@type": "Brand",
+                  "name": item.type === 'OFFICIAL_PRODUCT' ? 'The Uni Gang' : (item.seller?.name || 'The Uni Gang')
+                },
+                "offers": {
+                  "@type": "Offer",
+                  "url": productUrl,
+                  "price": numericPrice,
+                  "priceCurrency": "LKR",
+                  "availability": "https://schema.org/InStock",
+                  "itemCondition": conditionUrl
+                }
               }
-            }
-          }))
+            };
+          })
         }}
       />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

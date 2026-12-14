@@ -1,5 +1,32 @@
 import { Helmet } from 'react-helmet-async';
 
+const DEFAULT_SEO_ORIGIN = 'https://unigang.lk';
+export const DEFAULT_SEO_IMAGE = `${DEFAULT_SEO_ORIGIN}/assets/logoImage.jpg`;
+
+/**
+ * Resolves an image source into a crawlable absolute HTTP(S) URL for Open Graph,
+ * Twitter cards, and Schema.org JSON-LD (Google Search Console rejects empty or
+ * Base64 `data:` URIs in Product/Merchant listings structured data).
+ */
+export const toCrawlableImageUrl = (src?: string | null, apiOrigin?: string): string => {
+  if (!src || typeof src !== 'string') return DEFAULT_SEO_IMAGE;
+  const trimmed = src.trim();
+  if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+    return DEFAULT_SEO_IMAGE;
+  }
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  const base = (
+    trimmed.startsWith('/uploads') && apiOrigin
+      ? apiOrigin
+      : (typeof window !== 'undefined' && window.location.origin.startsWith('http')
+          ? window.location.origin
+          : DEFAULT_SEO_ORIGIN)
+  ).replace(/\/+$/, '');
+  return `${base}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+};
+
 interface SEOProps {
   title: string;
   description?: string;
@@ -14,12 +41,12 @@ const SEO = ({
   description = "The ultimate platform for Sri Lankan university undergraduates. Discover student annexes & boarding places, campus events, Hustle Hub student marketplace, articles, and student matchmaking.",
   keywords = "the uni gang, student accommodation, university annex, campus events, hustle hub marketplace, student matchmaking, boarding places sri lanka, colombo, peradeniya, moratuwa, japura, kelaniya",
   image = "/assets/logoImage.jpg",
-  url = typeof window !== 'undefined' ? window.location.href : 'https://unigang.lk',
+  url = typeof window !== 'undefined' ? window.location.href : DEFAULT_SEO_ORIGIN,
   schemaData
 }: SEOProps) => {
   const siteTitle = "The Uni Gang";
   const fullTitle = title === siteTitle ? title : `${title} | ${siteTitle}`;
-  const absoluteImage = image.startsWith('http') ? image : `${typeof window !== 'undefined' ? window.location.origin : 'https://unigang.lk'}${image}`;
+  const absoluteImage = toCrawlableImageUrl(image);
 
   return (
     <Helmet>

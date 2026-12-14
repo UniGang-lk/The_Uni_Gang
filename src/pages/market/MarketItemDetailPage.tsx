@@ -22,7 +22,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { FaWhatsapp } from 'react-icons/fa6';
 import { api } from '../../api';
 import { openGlobalChat } from '../../components/chat/GlobalFloatingChat';
-import SEO from '../../components/SEO';
+import SEO, { DEFAULT_SEO_IMAGE, toCrawlableImageUrl } from '../../components/SEO';
 import PremiumPageLoader from '../../components/ui/PremiumPageLoader';
 import PageBreadcrumb from '../../components/ui/PageBreadcrumb';
 import VerifiedBadge from '../../components/ui/VerifiedBadge';
@@ -290,13 +290,44 @@ const MarketItemDetailPage: React.FC = () => {
 
   const shareTitle = `${item.title} - Rs. ${displayPrice} on Uni Gang Marketplace`;
   const shareUrl = window.location.href;
+  const crawlableProductImages = images
+    .filter((img: string) => typeof img === 'string' && img.trim() !== '' && !img.trim().startsWith('data:') && !img.trim().startsWith('blob:'))
+    .map((img: string) => toCrawlableImageUrl(img, BASE_URL));
+  const schemaImages = crawlableProductImages.length > 0 ? crawlableProductImages : [DEFAULT_SEO_IMAGE];
+  const productUrl = `https://unigang.lk/market/${item.id}`;
+  const numericPrice = Number.isFinite(Number(item.price)) ? Number(item.price) : 0;
+  const conditionUrl =
+    item.type === 'OFFICIAL_PRODUCT' || String(item.condition || '').toLowerCase() === 'new'
+      ? 'https://schema.org/NewCondition'
+      : 'https://schema.org/UsedCondition';
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-300 pt-6 pb-24">
       <SEO
         title={`${item.title} - Campus Marketplace | The Uni Gang`}
         description={item.description || `Buy ${item.title} for Rs. ${displayPrice} on The Uni Gang Student Marketplace.`}
-        image={images[0]}
+        image={schemaImages[0]}
+        url={productUrl}
+        schemaData={{
+          "@context": "https://schema.org",
+          "@type": "Product",
+          "name": item.title,
+          "image": schemaImages,
+          "url": productUrl,
+          "description": item.description || `Buy ${item.title} for Rs. ${displayPrice} on The Uni Gang Student Marketplace.`,
+          "brand": {
+            "@type": "Brand",
+            "name": item.type === 'OFFICIAL_PRODUCT' ? 'The Uni Gang' : sellerName
+          },
+          "offers": {
+            "@type": "Offer",
+            "url": productUrl,
+            "price": numericPrice,
+            "priceCurrency": "LKR",
+            "availability": "https://schema.org/InStock",
+            "itemCondition": conditionUrl
+          }
+        }}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
