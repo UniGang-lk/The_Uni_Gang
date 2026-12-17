@@ -217,7 +217,9 @@ export default function AdPopup() {
               {ad.image_url && (
                 <div className="w-full h-40 sm:h-44 mb-5 rounded-2xl overflow-hidden relative border border-slate-100 dark:border-white/5">
                   <img 
-                    src={ad.image_url.startsWith('http') ? ad.image_url : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${ad.image_url.startsWith('/') ? '' : '/'}${ad.image_url}`} 
+                    src={ad.image_url.startsWith('http') || ad.image_url.startsWith('data:image')
+                      ? ad.image_url
+                      : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${ad.image_url.startsWith('/') ? '' : '/'}${ad.image_url}`} 
                     alt={ad.ad_title} 
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 pointer-events-none"
                     onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}

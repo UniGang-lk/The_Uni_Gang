@@ -115,7 +115,9 @@ const AdNativeFeed: React.FC<AdNativeFeedProps> = ({ adIndex }) => {
 
   const rawImg = ad.image_url;
   const adImgSrc = rawImg
-    ? (rawImg.startsWith('http') ? rawImg : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`)
+    ? (rawImg.startsWith('http') || rawImg.startsWith('data:image')
+        ? rawImg
+        : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`)
     : '';
 
   const rawTarget = (ad.target_link || '').trim();
@@ -158,7 +160,7 @@ const AdNativeFeed: React.FC<AdNativeFeedProps> = ({ adIndex }) => {
         {ad.image_url && (
           <div 
             className="absolute inset-0 w-full h-full bg-cover bg-center blur-2xl opacity-20 dark:opacity-30 scale-110 pointer-events-none transition-transform duration-700 group-hover:scale-115"
-            style={{ backgroundImage: `url(${adImgSrc})` }}
+            style={{ backgroundImage: `url("${adImgSrc}")` }}
           />
         )}
 

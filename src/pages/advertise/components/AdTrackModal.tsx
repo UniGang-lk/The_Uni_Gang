@@ -189,7 +189,9 @@ export const AdTrackModal: React.FC<AdTrackModalProps> = ({
 
               const rawImg = ad.image_url || ad.ImageURL;
               const imgSrc = rawImg
-                ? (rawImg.startsWith('http') ? rawImg : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`)
+                ? (rawImg.startsWith('http') || rawImg.startsWith('data:image')
+                    ? rawImg
+                    : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`)
                 : null;
 
               return (

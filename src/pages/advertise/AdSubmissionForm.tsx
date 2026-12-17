@@ -12,6 +12,38 @@ import { api } from '../../api';
 import toast from 'react-hot-toast';
 import { PageBreadcrumb } from '../../components/ui/PageBreadcrumb';
 import SEO from '../../components/SEO';
+import { SubmissionSuccessModal } from '../../components/ui/SubmissionSuccessModal';
+
+const compressAdImageToBase64 = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const scale = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result || ''));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
 
 export default function AdSubmissionForm() {
   const navigate = useNavigate();
@@ -32,6 +64,8 @@ export default function AdSubmissionForm() {
 
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [submittedAdId, setSubmittedAdId] = useState<string | null>(null);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
 
   const isLoggedIn = !!localStorage.getItem('userToken');
   const [selectedTier, setSelectedTier] = useState<string | null>(null);
@@ -195,14 +229,22 @@ export default function AdSubmissionForm() {
       });
       if (imageFile) {
         data.append('image', imageFile);
+        try {
+          const compressedBase64 = await compressAdImageToBase64(imageFile);
+          if (compressedBase64 && compressedBase64.startsWith('data:image/')) {
+            data.append('base64Image', compressedBase64);
+          }
+        } catch {
+          /* multipart image fallback handled on server */
+        }
       }
 
       const res = await api.submitAdvertisement(data);
       if (res && res.id) {
         localStorage.setItem('last_submitted_ad_id', res.id);
+        setSubmittedAdId(res.id);
       }
-      toast.success('🎉 Advertisement campaign submitted! Our ad desk will contact you within 2-4 hours.');
-      navigate(`/advertise?track=true${res?.id ? `&id=${res.id}` : ''}`);
+      setShowSuccessModal(true);
     } catch (error: any) {
       toast.error(error.message || 'Failed to submit advertisement campaign request');
     } finally {
@@ -994,6 +1036,20 @@ export default function AdSubmissionForm() {
         </form>
 
       </div>
+
+      <SubmissionSuccessModal
+        isOpen={showSuccessModal}
+        onClose={() => {
+          setShowSuccessModal(false);
+          navigate(`/advertise?track=true${submittedAdId ? `&id=${submittedAdId}` : ''}`);
+        }}
+        title="දැන්වීම සාර්ථකව ඉදිරිපත් කරන ලදී!"
+        subtitle="Ad Campaign Submitted • Under Review (2–4 hrs)"
+        description="ඔබගේ දැන්වීම් ව්‍යාපාරය සාර්ථකව යොමු කරන ලදී. අපගේ Ad Desk කණ්ඩායම පැය 2–4ක් ඇතුළත සමාලෝචනය කර ඔබව සම්බන්ධ කරගන්නා අතර අනුමත වූ පසු දැන්වීම සජීවීව දිස්වනු ඇත."
+        isPendingApproval={true}
+        durationSeconds={5}
+        primaryActionLabel="Track My Campaign Now"
+      />
     </div>
   );
 }

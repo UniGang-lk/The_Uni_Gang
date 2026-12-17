@@ -1195,7 +1195,9 @@ const AdminDashboard = () => {
 
                         const rawImg = ad.image_url;
                         const imgSrc = rawImg
-                          ? (rawImg.startsWith('http') ? rawImg : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`)
+                          ? (rawImg.startsWith('http') || rawImg.startsWith('data:image')
+                              ? rawImg
+                              : `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`)
                           : null;
 
                         return (
